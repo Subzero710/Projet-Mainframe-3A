@@ -1,0 +1,268 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. PRJ03P03.
+      *================================================================*
+      * PROJET 03 - APPLE PAY - RELEVE D'ACHATS CLIENT PAR CLIENT
+      *================================================================*
+       ENVIRONMENT DIVISION.
+       CONFIGURATION SECTION.
+       SOURCE-COMPUTER. IBM-370.
+       OBJECT-COMPUTER. IBM-370.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT F-RELEVE ASSIGN TO SYS020
+                  ORGANIZATION IS SEQUENTIAL
+                  ACCESS MODE IS SEQUENTIAL
+                  FILE STATUS IS W-FS-OUT.
+
+       DATA DIVISION.
+       FILE SECTION.
+       FD  F-RELEVE
+           RECORD CONTAINS 132 CHARACTERS
+           RECORDING MODE IS F.
+       01  REC-RELEVE                  PIC X(132).
+
+       WORKING-STORAGE SECTION.
+       01  W-FS-OUT                    PIC X(02) VALUE '00'.
+           88 FS-OUT-OK                          VALUE '00'.
+
+       01  W-SQLCODE-EDIT              PIC -999.
+       01  W-FIN-CURSEUR               PIC X(01) VALUE 'N'.
+           88 CURSEUR-EOF                        VALUE 'O'.
+
+       01  W-ID-PERS-PREC              PIC S9(10) COMP-3 VALUE ZERO.
+       01  W-CPT-LUS                   PIC 9(07) VALUE ZERO.
+       01  W-CPT-CLIENTS               PIC 9(05) VALUE ZERO.
+       01  W-NB-OPE-CLIENT             PIC 9(05) VALUE ZERO.
+       01  W-MT-CLIENT                 PIC S9(10)V99 COMP-3 VALUE ZERO.
+       01  W-MT-GENERAL                PIC S9(12)V99 COMP-3 VALUE ZERO.
+
+       01  W-LIGNES-EDITION.
+           05  LIG-TIRETS              PIC X(132) VALUE ALL '='.
+           05  LIG-SOUS-TIRETS         PIC X(132) VALUE ALL '-'.
+           05  LIG-BLANCHE             PIC X(132) VALUE SPACES.
+
+           05  LIG-TITRE-GEN.
+               10  FILLER              PIC X(35) VALUE SPACES.
+               10  FILLER              PIC X(50) VALUE
+                   'RELEVE DES ACHATS APPLE PAY PAR CLIENT'.
+               10  FILLER              PIC X(47) VALUE SPACES.
+
+           05  LIG-ENTETE-CLIENT.
+               10  FILLER              PIC X(12) VALUE 'CLIENT ID : '.
+               10  ED-CLI-ID           PIC Z(9)9.
+               10  FILLER              PIC X(10) VALUE ' | NOM : '.
+               10  ED-CLI-NOM          PIC X(25).
+               10  FILLER              PIC X(12) VALUE ' | PRENOM : '.
+               10  ED-CLI-PRENOM       PIC X(20).
+               10  FILLER              PIC X(43) VALUE SPACES.
+
+           05  LIG-ENTETE-COL.
+               10  FILLER              PIC X(13) VALUE 'DATE OPE    |'.
+               10  FILLER              PIC X(11) VALUE ' CANAL    |'.
+               10  FILLER              PIC X(09) VALUE ' TOKEN  |'.
+               10  FILLER              PIC X(42) VALUE
+                   ' LIBELLE                                 |'.
+               10  FILLER              PIC X(20) VALUE
+                   '       MONTANT (EUR)'.
+               10  FILLER              PIC X(37) VALUE SPACES.
+
+           05  LIG-DETAIL.
+               10  ED-DET-JJ           PIC X(02).
+               10  FILLER              PIC X(01) VALUE '/'.
+               10  ED-DET-MM           PIC X(02).
+               10  FILLER              PIC X(01) VALUE '/'.
+               10  ED-DET-AAAA         PIC X(04).
+               10  FILLER              PIC X(03) VALUE '  |'.
+               10  FILLER              PIC X(01) VALUE ' '.
+               10  ED-DET-CANAL        PIC X(08).
+               10  FILLER              PIC X(02) VALUE ' |'.
+               10  FILLER              PIC X(01) VALUE ' '.
+               10  ED-DET-TOKEN        PIC 9(06).
+               10  FILLER              PIC X(02) VALUE ' |'.
+               10  FILLER              PIC X(01) VALUE ' '.
+               10  ED-DET-LIBELLE      PIC X(40).
+               10  FILLER              PIC X(01) VALUE '|'.
+               10  ED-DET-MONTANT      PIC ZZZ,ZZZ,ZZ9.99.
+               10  FILLER              PIC X(43) VALUE SPACES.
+
+           05  LIG-TOTAL-CLIENT.
+               10  FILLER              PIC X(22) VALUE
+                   'SOUS-TOTAL CLIENT   : '.
+               10  ED-TOT-CLI-NB       PIC ZZ,ZZ9.
+               10  FILLER              PIC X(25) VALUE
+                   ' OPERATION(S) | TOTAL : '.
+               10  ED-TOT-CLI-MT       PIC ZZZ,ZZZ,ZZ9.99.
+               10  FILLER              PIC X(04) VALUE ' EUR'.
+               10  FILLER              PIC X(61) VALUE SPACES.
+
+           05  LIG-TOTAL-GENERAL.
+               10  FILLER              PIC X(22) VALUE
+                   'TOTAL GENERAL       : '.
+               10  ED-TOT-GEN-NB       PIC ZZ,ZZ9.
+               10  FILLER              PIC X(25) VALUE
+                   ' OPERATION(S) | TOTAL : '.
+               10  ED-TOT-GEN-MT       PIC Z,ZZZ,ZZZ,ZZ9.99.
+               10  FILLER              PIC X(04) VALUE ' EUR'.
+               10  FILLER              PIC X(59) VALUE SPACES.
+
+      *----------------------------------------------------------------*
+      * ZONE SQLCA, VARIABLES HOTES ET CURSEUR DB2 (ENSIS32.THISTO03)
+      *----------------------------------------------------------------*
+           EXEC SQL
+               INCLUDE SQLCA
+           END-EXEC.
+
+           EXEC SQL BEGIN DECLARE SECTION END-EXEC.
+       01  HV-THISTO03.
+           10  HV-ID-PERS              PIC S9(10) COMP-3.
+           10  HV-NOM                  PIC X(64).
+           10  HV-PRENOM               PIC X(32).
+           10  HV-TOKEN                PIC S9(6)  COMP-3.
+           10  HV-DATE-OPE             PIC X(8).
+           10  HV-TYPE-OPE             PIC X(1).
+           10  HV-MONTANT              PIC S9(8)V9(2) COMP-3.
+           10  HV-LIBELLE.
+               49 HV-LIBELLE-LEN       PIC S9(4) COMP.
+               49 HV-LIBELLE-TEXT      PIC X(64).
+           EXEC SQL END DECLARE SECTION END-EXEC.
+
+           EXEC SQL
+               DECLARE CURS-HISTO CURSOR FOR
+               SELECT ID_PERS, NOM, PRENOM, TOKEN,
+                      DATE_OPE, TYPE_OPE, MONTANT, LIBELLE
+                 FROM ENSIS32.THISTO03
+                ORDER BY ID_PERS ASC, DATE_OPE ASC
+           END-EXEC.
+
+       PROCEDURE DIVISION.
+       0000-PRINCIPAL.
+           PERFORM 1000-DEBUT
+           PERFORM 2100-LIRE-CURSEUR
+           PERFORM 2000-TRAITER-CLIENT UNTIL CURSEUR-EOF
+           PERFORM 3000-FIN
+           GOBACK.
+
+       1000-DEBUT.
+           DISPLAY '=================================================='
+           DISPLAY 'DEBUT EXTRACTION RELEVE CLIENT : ENSIS32.THISTO03'
+           DISPLAY '=================================================='
+           OPEN OUTPUT F-RELEVE
+           IF NOT FS-OUT-OK
+               DISPLAY 'ERREUR OPEN SYS020 - STATUS : ' W-FS-OUT
+               PERFORM 9999-ABEND
+           END-IF
+
+           WRITE REC-RELEVE FROM LIG-TIRETS
+           WRITE REC-RELEVE FROM LIG-TITRE-GEN
+           WRITE REC-RELEVE FROM LIG-TIRETS
+           WRITE REC-RELEVE FROM LIG-BLANCHE
+
+           EXEC SQL
+               OPEN CURS-HISTO
+           END-EXEC
+           IF SQLCODE NOT = 0
+               MOVE SQLCODE TO W-SQLCODE-EDIT
+               DISPLAY 'ERREUR OPEN CURS-HISTO SQLCODE = '
+                       W-SQLCODE-EDIT
+               PERFORM 9999-ABEND
+           END-IF.
+
+       2000-TRAITER-CLIENT.
+           ADD 1 TO W-CPT-CLIENTS
+           MOVE HV-ID-PERS TO W-ID-PERS-PREC
+           MOVE ZERO       TO W-NB-OPE-CLIENT
+           MOVE ZERO       TO W-MT-CLIENT
+
+           MOVE HV-ID-PERS TO ED-CLI-ID
+           MOVE HV-NOM     TO ED-CLI-NOM
+           MOVE HV-PRENOM  TO ED-CLI-PRENOM
+           WRITE REC-RELEVE FROM LIG-SOUS-TIRETS
+           WRITE REC-RELEVE FROM LIG-ENTETE-CLIENT
+           WRITE REC-RELEVE FROM LIG-SOUS-TIRETS
+           WRITE REC-RELEVE FROM LIG-ENTETE-COL
+           WRITE REC-RELEVE FROM LIG-SOUS-TIRETS
+
+           PERFORM 2200-TRAITER-OPERATION
+               UNTIL CURSEUR-EOF OR HV-ID-PERS NOT = W-ID-PERS-PREC
+
+           MOVE W-NB-OPE-CLIENT TO ED-TOT-CLI-NB
+           MOVE W-MT-CLIENT     TO ED-TOT-CLI-MT
+           WRITE REC-RELEVE FROM LIG-SOUS-TIRETS
+           WRITE REC-RELEVE FROM LIG-TOTAL-CLIENT
+           WRITE REC-RELEVE FROM LIG-BLANCHE.
+
+       2200-TRAITER-OPERATION.
+           MOVE HV-DATE-OPE(7:2) TO ED-DET-JJ
+           MOVE HV-DATE-OPE(5:2) TO ED-DET-MM
+           MOVE HV-DATE-OPE(1:4) TO ED-DET-AAAA
+
+           IF HV-TYPE-OPE = 'I'
+               MOVE 'INTERNET' TO ED-DET-CANAL
+           ELSE
+               MOVE 'MAGASIN ' TO ED-DET-CANAL
+           END-IF
+
+           MOVE HV-TOKEN        TO ED-DET-TOKEN
+           MOVE SPACES          TO ED-DET-LIBELLE
+           IF HV-LIBELLE-LEN > 0
+               MOVE HV-LIBELLE-TEXT(1:HV-LIBELLE-LEN)
+                 TO ED-DET-LIBELLE
+           END-IF
+           MOVE HV-MONTANT      TO ED-DET-MONTANT
+
+           WRITE REC-RELEVE FROM LIG-DETAIL
+           IF NOT FS-OUT-OK
+               DISPLAY 'ERREUR WRITE SYS020 - STATUS : ' W-FS-OUT
+               PERFORM 9999-ABEND
+           END-IF
+
+           ADD 1          TO W-NB-OPE-CLIENT
+           ADD 1          TO W-CPT-LUS
+           ADD HV-MONTANT TO W-MT-CLIENT
+           ADD HV-MONTANT TO W-MT-GENERAL
+
+           PERFORM 2100-LIRE-CURSEUR.
+
+       2100-LIRE-CURSEUR.
+           INITIALIZE HV-LIBELLE-TEXT
+           EXEC SQL
+               FETCH CURS-HISTO
+                INTO :HV-ID-PERS, :HV-NOM, :HV-PRENOM, :HV-TOKEN,
+                     :HV-DATE-OPE, :HV-TYPE-OPE, :HV-MONTANT,
+                     :HV-LIBELLE
+           END-EXEC
+
+           EVALUATE SQLCODE
+               WHEN 0
+                   CONTINUE
+               WHEN 100
+                   SET CURSEUR-EOF TO TRUE
+               WHEN OTHER
+                   MOVE SQLCODE TO W-SQLCODE-EDIT
+                   DISPLAY 'ERREUR FETCH SQLCODE = ' W-SQLCODE-EDIT
+                   PERFORM 9999-ABEND
+           END-EVALUATE.
+
+       3000-FIN.
+           EXEC SQL
+               CLOSE CURS-HISTO
+           END-EXEC
+
+           MOVE W-CPT-LUS    TO ED-TOT-GEN-NB
+           MOVE W-MT-GENERAL TO ED-TOT-GEN-MT
+           WRITE REC-RELEVE FROM LIG-TIRETS
+           WRITE REC-RELEVE FROM LIG-TOTAL-GENERAL
+           WRITE REC-RELEVE FROM LIG-TIRETS
+
+           CLOSE F-RELEVE
+
+           DISPLAY '--------------------------------------------------'
+           DISPLAY 'COMPTE-RENDU EXTRACTION RELEVE :'
+           DISPLAY ' - CLIENTS TRAITES    : ' W-CPT-CLIENTS
+           DISPLAY ' - OPERATIONS LUES    : ' W-CPT-LUS
+           DISPLAY ' - FICHIER GENERE     : ENSISA.PROJET03.RELEVE'
+           DISPLAY '=================================================='.
+
+       9999-ABEND.
+           MOVE 16 TO RETURN-CODE
+           GOBACK.

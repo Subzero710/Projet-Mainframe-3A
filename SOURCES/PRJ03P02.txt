@@ -1,0 +1,168 @@
+       IDENTIFICATION DIVISION.
+       PROGRAM-ID. PRJ03P02.
+      *================================================================*
+      * PROJET 03 - APPLE PAY - CHARGEMENT TABLE DB2 ENSIS32.THISTO03
+      *================================================================*
+       ENVIRONMENT DIVISION.
+       CONFIGURATION SECTION.
+       SOURCE-COMPUTER. IBM-370.
+       OBJECT-COMPUTER. IBM-370.
+       INPUT-OUTPUT SECTION.
+       FILE-CONTROL.
+           SELECT F-IN-FICOUT ASSIGN TO SYS010
+                  ORGANIZATION IS SEQUENTIAL
+                  ACCESS MODE IS SEQUENTIAL
+                  FILE STATUS IS W-FS-IN.
+
+       DATA DIVISION.
+       FILE SECTION.
+       FD  F-IN-FICOUT
+           RECORD CONTAINS 200 CHARACTERS
+           RECORDING MODE IS F.
+       01  REC-IN-FICOUT.
+           05  IN-FIC-NOM              PIC X(64).
+           05  IN-FIC-PRENOM           PIC X(32).
+           05  IN-FIC-TOKEN            PIC 9(06).
+           05  IN-FIC-DATE-OPE         PIC X(08).
+           05  IN-FIC-TYPE-OPE         PIC X(01).
+           05  IN-FIC-MONTANT          PIC 9(08)V99.
+           05  IN-FIC-LIBELLE          PIC X(64).
+           05  IN-FIC-ID-PERS          PIC 9(10).
+           05  FILLER                  PIC X(05).
+
+       WORKING-STORAGE SECTION.
+       01  W-FS-IN                     PIC X(02) VALUE '00'.
+           88 FS-IN-OK                           VALUE '00'.
+           88 FS-IN-EOF                          VALUE '10'.
+
+       01  W-CPT-LUS                   PIC 9(07) VALUE ZERO.
+       01  W-CPT-INS                   PIC 9(07) VALUE ZERO.
+       01  W-CPT-ERR                   PIC 9(07) VALUE ZERO.
+       01  W-TRAILING-SPACES           PIC 9(04) VALUE ZERO.
+       01  W-SQLCODE-EDIT              PIC -999.
+
+       01  W-CPT-LUS-EDIT              PIC ZZ,ZZZ,ZZ9.
+       01  W-CPT-INS-EDIT              PIC ZZ,ZZZ,ZZ9.
+       01  W-CPT-ERR-EDIT              PIC ZZ,ZZZ,ZZ9.
+
+      *----------------------------------------------------------------*
+      * ZONE DE COMMUNICATION SQL ET VARIABLES HOTES (ENSIS32.THISTO03)
+      *----------------------------------------------------------------*
+           EXEC SQL
+               INCLUDE SQLCA
+           END-EXEC.
+
+           EXEC SQL BEGIN DECLARE SECTION END-EXEC.
+       01  HV-THISTO03.
+           10  HV-ID-PERS              PIC S9(10) COMP-3.
+           10  HV-NOM                  PIC X(64).
+           10  HV-PRENOM               PIC X(32).
+           10  HV-TOKEN                PIC S9(6)  COMP-3.
+           10  HV-DATE-OPE             PIC X(8).
+           10  HV-TYPE-OPE             PIC X(1).
+           10  HV-MONTANT              PIC S9(8)V9(2) COMP-3.
+           10  HV-LIBELLE.
+               49 HV-LIBELLE-LEN       PIC S9(4) COMP.
+               49 HV-LIBELLE-TEXT      PIC X(64).
+           EXEC SQL END DECLARE SECTION END-EXEC.
+
+       PROCEDURE DIVISION.
+       0000-PRINCIPAL.
+           PERFORM 1000-DEBUT
+           PERFORM 2100-LIRE-FICOUT
+           PERFORM 2000-TRAITEMENT UNTIL FS-IN-EOF
+           PERFORM 3000-FIN
+           GOBACK.
+
+       1000-DEBUT.
+           DISPLAY '=================================================='
+           DISPLAY 'DEBUT CHARGEMENT DB2 : ENSIS32.THISTO03'
+           DISPLAY '=================================================='
+           OPEN INPUT F-IN-FICOUT
+           IF NOT FS-IN-OK
+               DISPLAY 'ERREUR OPEN SYS010 - STATUS : ' W-FS-IN
+               PERFORM 9999-ABEND
+           END-IF.
+
+       2000-TRAITEMENT.
+           IF IN-FIC-ID-PERS IS NUMERIC
+               MOVE IN-FIC-ID-PERS TO HV-ID-PERS
+           ELSE
+               MOVE ZERO           TO HV-ID-PERS
+           END-IF
+
+           MOVE IN-FIC-NOM      TO HV-NOM
+           MOVE IN-FIC-PRENOM   TO HV-PRENOM
+           MOVE IN-FIC-TOKEN    TO HV-TOKEN
+           MOVE IN-FIC-DATE-OPE TO HV-DATE-OPE
+           MOVE IN-FIC-TYPE-OPE TO HV-TYPE-OPE
+           MOVE IN-FIC-MONTANT  TO HV-MONTANT
+
+           MOVE ZERO TO W-TRAILING-SPACES
+           INSPECT FUNCTION REVERSE(IN-FIC-LIBELLE)
+               TALLYING W-TRAILING-SPACES FOR LEADING SPACES
+           COMPUTE HV-LIBELLE-LEN = 64 - W-TRAILING-SPACES
+           IF HV-LIBELLE-LEN <= 0
+               MOVE 1 TO HV-LIBELLE-LEN
+           END-IF
+           MOVE IN-FIC-LIBELLE TO HV-LIBELLE-TEXT
+
+           EXEC SQL
+               INSERT INTO ENSIS32.THISTO03
+                   (ID_PERS, NOM, PRENOM, TOKEN,
+                    DATE_OPE, TYPE_OPE, MONTANT, LIBELLE)
+               VALUES
+                   (:HV-ID-PERS, :HV-NOM, :HV-PRENOM, :HV-TOKEN,
+                    :HV-DATE-OPE, :HV-TYPE-OPE, :HV-MONTANT,
+                    :HV-LIBELLE)
+           END-EXEC
+
+           EVALUATE SQLCODE
+               WHEN 0
+                   ADD 1 TO W-CPT-INS
+               WHEN OTHER
+                   ADD 1 TO W-CPT-ERR
+                   MOVE SQLCODE TO W-SQLCODE-EDIT
+                   DISPLAY 'ERREUR INSERT SQLCODE = ' W-SQLCODE-EDIT
+                           ' CLIENT = ' IN-FIC-NOM(1:20)
+           END-EVALUATE
+
+           PERFORM 2100-LIRE-FICOUT.
+
+       2100-LIRE-FICOUT.
+           READ F-IN-FICOUT
+               AT END
+                   CONTINUE
+               NOT AT END
+                   IF FS-IN-OK
+                       ADD 1 TO W-CPT-LUS
+                   ELSE
+                       DISPLAY 'ERREUR READ SYS010 - STATUS : ' W-FS-IN
+                       PERFORM 9999-ABEND
+                   END-IF
+           END-READ.
+
+       3000-FIN.
+           CLOSE F-IN-FICOUT
+           IF W-CPT-ERR = ZERO
+               EXEC SQL COMMIT END-EXEC
+               DISPLAY 'COMMIT DB2 EFFECTUE AVEC SUCCES.'
+           ELSE
+               EXEC SQL ROLLBACK END-EXEC
+               DISPLAY 'ROLLBACK DB2 EFFECTUE SUITE A ERREURS.'
+           END-IF
+
+           MOVE W-CPT-LUS TO W-CPT-LUS-EDIT
+           MOVE W-CPT-INS TO W-CPT-INS-EDIT
+           MOVE W-CPT-ERR TO W-CPT-ERR-EDIT
+           DISPLAY '--------------------------------------------------'
+           DISPLAY 'COMPTE-RENDU CHARGEMENT THISTO03 :'
+           DISPLAY ' - LIGNES LUES      : ' W-CPT-LUS-EDIT
+           DISPLAY ' - LIGNES INSEREES  : ' W-CPT-INS-EDIT
+           DISPLAY ' - ERREURS SQL      : ' W-CPT-ERR-EDIT
+           DISPLAY '=================================================='.
+
+       9999-ABEND.
+           EXEC SQL ROLLBACK END-EXEC
+           MOVE 16 TO RETURN-CODE
+           GOBACK.
